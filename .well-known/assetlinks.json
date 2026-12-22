@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.tahakia7070_dotcom.twa",
+    "sha256_cert_fingerprints": ["5C:6F:BF:A3:77:7D:1D:09:89:CB:23:B5:84:15:6E:F7:56:51:43:4E:20:86:58:51:28:11:95:AC:73:96:AE:F3"]
+  }
+}]
