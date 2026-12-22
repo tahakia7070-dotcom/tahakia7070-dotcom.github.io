@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d2c91">
+<meta name="description" content="برنامه تمرین در خانه، ثبت پیشرفت، آب، غذا و خواب">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>تلاش</title>
+<meta name="claude:search" content="برنامه‌ی تمرین در خانه با دمبل سبک. هر حرکت با آدمک متحرک، شمارش ست و تایمر استراحت نشان داده می‌شود.">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f8f1f6;--card:#fff;--ink:#2d1635;--mut:#75597a;--acc:#8b3fc9;--on:#fff;--rest:#c2365a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1a0f22;--card:#2a1a36;--ink:#f7ecf6;--mut:#c9b0cc;--acc:#d59bff;--on:#1a0f22;--rest:#ff8aa0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1a0f22;--card:#2a1a36;--ink:#f7ecf6;--mut:#c9b0cc;--acc:#d59bff;--on:#1a0f22;--rest:#ff8aa0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.7}
+main{max-width:420px;margin:auto;padding:16px;text-align:center}
+h1{font-size:1.4rem;margin:8px 0}
+p{margin:6px 0;color:var(--mut)}
+svg{width:100%;background:#fff;border-radius:16px;stroke-linecap:round;stroke-linejoin:round;fill:none}
+
+.big{font-size:3.6rem;font-weight:800;color:var(--acc);line-height:1.3}
+.rest{color:var(--rest)}
+button{font:inherit;font-weight:800;border:2px solid var(--acc);border-radius:14px;padding:12px;width:100%;margin-top:8px;background:var(--acc);color:var(--on)}
+button.alt{background:transparent;color:var(--acc)}
+ol{text-align:right;background:var(--card);border-radius:14px;padding:12px 32px 12px 12px}
+</style></head><body><main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// [نام، توضیح، وضعیت۱، وضعیت۲، ست، تکرار، ثانیه، دمبل]
+const posture=[
+['گرم کردن','درجا راه برو و مفصل‌ها رو آروم بچرخون.','stand','calf',1,0,300],
+['چرخش لگن','به پشت، زانو خم. کمر رو به زمین فشار بده و ۵ ثانیه نگه دار.','lie','lie',3,12],
+['کشش جلوی لگن','یک زانو روی زمین، لگن رو آروم جلو ببر. ست‌ها رو یکی چپ، یکی راست بزن.','kneelA','kneelB',6,0,30],
+['عقب بردن چونه','چونه رو مستقیم عقب ببر و ۵ ثانیه نگه دار.','chinA','chinB',3,10]];
+const strength=[
+['پل باسن','دمبل روی لگن. بالا ۲ ثانیه باسن رو سفت کن.','lie','bridge',3,15,0,'۳ کیلو'],
+['بالا بردن پا به پهلو','پای بالایی صاف. هر دو طرف.','sideA','sideB',3,15],
+['شنا روی زانو','بدن صاف، سینه تا نزدیک زمین.','pushA','pushB',3,10],
+['جلو بازو','آرنج چسبیده به بدن، آروم پایین بیار.','stand','curlB',3,15,0,'۳ کیلو'],
+['ددباگ','دست و پای مخالف رو دراز کن؛ کمر به زمین. هر دو طرف.','bugA','bugB',3,10],
+['اسکوات','باسن عقب، زانو هم‌جهت پنجه.','stand','squat',3,15,0,'۳ کیلو'],
+['ساق پا','روی پنجه بلند شو و آروم برگرد.','stand','calf',3,20,0,'۳ کیلو'],
+['مچ، کف دست بالا','ساعد روی ران، مچ رو بالا و پایین کن.','wristA','wristB',3,15,0,'۳ کیلو'],
+['مچ، کف دست پایین','همون حرکت با کف دست رو به زمین.','wristA','wristB',3,15,0,'۱ کیلو']];
+
+const app=document.getElementById('app'),fa=n=>n.toLocaleString('fa-IR');
+let list,i,set,timer,anim,ac,light=false;
+function beep(){try{const o=ac.createOscillator();o.connect(ac.destination);o.start();o.stop(ac.currentTime+.3)}catch(e){}navigator.vibrate&&navigator.vibrate(300)}
+function stop(){clearInterval(timer);clearInterval(anim)}
+function btn(t,f,c){const b=document.createElement('button');b.textContent=t;b.className=c||'';b.onclick=f;app.append(b);return b}
+function countdown(s,el,done){const end=Date.now()+s*1000;clearInterval(timer);
+const tick=()=>{const l=Math.max(0,Math.ceil((end-Date.now())/1000));el.textContent=fa(l);if(!l){clearInterval(timer);beep();done()}};tick();timer=setInterval(tick,250)}
+// نقاط بدن: سر، شانه، میان‌تنه، لگن، زانو۱، پا۱، زانو۲، پا۲، آرنج۱، مچ۱، آرنج۲، مچ۲
+const P=s=>s.split(' ').map(q=>q.split(',').map(Number));
+const stand='100,18 100,34 100,50 100,68 90,88 88,110 110,88 112,110 86,52 84,70 114,52 116,70';
+const side='100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 103,52 106,70 103,52 106,70';
+const lie='30,94 46,99 72,99 98,99 122,74 140,108 122,74 140,108 68,105 90,107 68,105 90,107';
+const wrist='62,28 66,44 68,64 72,84 112,86 112,110 112,86 112,110 90,74 124,78 90,74 124,78';
+// [شروع، پایان، عضله‌ی درگیر، دمبل]
+const MV={
+'گرم کردن':[side,'100,18 100,34 100,50 100,68 122,70 116,92 102,89 100,110 90,50 82,66 116,44 126,30','th'],
+'چرخش لگن':[lie.replace('72,99','72,84'),lie,'abs'],
+'کشش جلوی لگن':['95,28 95,44 95,60 95,76 126,80 126,110 92,108 58,108 106,58 114,74 106,58 114,74','110,32 109,48 108,64 106,82 136,84 128,110 90,108 56,108 118,62 126,76 118,62 126,76','th'],
+'عقب بردن چونه':[side.replace('100,18','116,22'),side,'neck'],
+'پل باسن':[lie,'30,94 46,100 72,88 98,74 132,72 140,108 132,72 140,108 68,105 92,107 68,105 92,107','glute','hip'],
+'بالا بردن پا به پهلو':['38,82 54,90 78,96 102,101 134,104 166,108 134,102 166,102 46,108 30,100 70,106 86,109','38,82 54,90 78,96 102,101 134,104 166,108 128,82 154,62 46,108 30,100 70,106 86,109','glute th'],
+'شنا روی زانو':['40,52 57,62 83,73 108,84 136,108 164,96 136,108 164,96 60,86 60,109 60,86 60,109','40,82 57,90 83,95 108,99 136,108 164,90 136,108 164,90 84,92 60,109 84,92 60,109','chest up'],
+'جلو بازو':[side,'100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 103,53 120,42 103,53 120,42','up','hand'],
+'ددباگ':['32,98 48,102 74,102 100,102 102,72 132,72 102,72 132,72 50,78 52,54 50,78 52,54','32,98 48,102 74,102 100,102 102,72 132,72 134,96 166,94 30,90 12,82 50,78 52,54','abs'],
+'اسکوات':[side,'100,40 100,56 91,70 79,85 110,86 100,110 110,86 100,110 98,74 98,92 98,74 98,92','th glute','hand'],
+'ساق پا':[side,'100,9 100,25 100,41 100,59 102,80 100,100 102,80 100,100 103,43 106,61 103,43 106,61','calf','hand'],
+'مچ، کف دست بالا':[wrist,wrist,'fore','wrist'],
+'مچ، کف دست پایین':[wrist,wrist,'fore','wrist']};
+let R,scene,cam,body,spin=.6;
+const V=(p,z)=>new THREE.Vector3(p[0]-100,116-p[1],z);
+function init3d(){if(R)return true;try{
+R=new THREE.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.setSize(388,300,false);R.setClearColor(0xffffff);
+scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(32,388/300,1,1000);cam.position.set(0,110,265);cam.lookAt(0,45,0);
+scene.add(new THREE.HemisphereLight(0xffffff,0x555b66,.95));const l=new THREE.DirectionalLight(0xffffff,.55);l.position.set(60,150,100);scene.add(l);
+const g=new THREE.GridHelper(200,10,0xc4ccd6,0xdde2e8);scene.add(g);body=new THREE.Group();scene.add(body);
+const c=R.domElement;c.style.cssText='width:100%;border-radius:16px;touch-action:none';c.setAttribute('aria-label','آدمک سه‌بعدی، با کشیدن می‌چرخه');
+let x=null;c.onpointerdown=e=>{x=e.clientX;c.setPointerCapture(e.pointerId)};c.onpointerup=c.onpointercancel=()=>x=null;
+c.onpointermove=e=>{if(x!==null){spin+=(e.clientX-x)/80;x=e.clientX}};return true}catch(e){R=null;return false}}
+const ball=new Map(),mat=c=>ball.get(c)||ball.set(c,new THREE.MeshPhongMaterial({color:c,shininess:18})).get(c);
+let sg,cg;
+function orb(p,rx,ry,rz,c){const m=new THREE.Mesh(sg,mat(c));m.position.copy(p);m.scale.set(rx,ry,rz);body.add(m);return m}
+function rod(a,b,r,c){const d=b.clone().sub(a),len=d.length(),m=new THREE.Mesh(cg,mat(c));m.position.copy(a).addScaledVector(d,.5);m.scale.set(r,len,r);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());body.add(m)}
+function limb(a,b,r,on,rz){const d=b.clone().sub(a),len=d.length(),mid=a.clone().addScaledVector(d,.45),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+rod(a,b,r*.6,0xc9ced4);orb(mid,r,len*.45,rz||r,on?0xd9452b:0xaab1ba).quaternion.copy(q)}
+function bell(p){rod(V2(p,-7),V2(p,7),1.3,0x444444);[-6,6].forEach(z=>rod(V2(p,z-1.6),V2(p,z+1.6),4.6,0x1c1c1c))}
+const V2=(p,z)=>new THREE.Vector3(p.x,p.y,p.z+z);
+const Y=new THREE.Vector3(0,1,0);
+const at=(p,...o)=>o.reduce((v,[d,k])=>v.addScaledVector(d,k),p.clone());
+function part(p,f,u,l,x,y,z,c){orb(p,x,y,z,c).quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f,u,l))}
+// جهت‌های بدن: u بالا، f جلو، l پهلو
+function frame(a,b,n){const u=b.clone().sub(a).normalize();let f=new THREE.Vector3(u.y,-u.x,0);
+if(['شنا روی زانو','سوپرمن','پلانک','سگ و پرنده','کشش کبرا'].includes(n))f.negate();if(n==='بالا بردن پا به پهلو')f.set(0,0,1);
+f.addScaledVector(u,-f.dot(u)).normalize();return{u,f,l:new THREE.Vector3().crossVectors(f,u)}}
+function anatomy(H,S,M,Hip,n,has){const{u,f,l}=frame(M,S,n),red=0xd9452b,gr=0xb4bac2,c=k=>has(k)?red:gr;
+const chest=M.clone().lerp(S,.6),waist=Hip.clone().lerp(M,.55);
+part(chest,f,u,l,6.5,10,11.5,0xcdd1d6);part(waist,f,u,l,5,10,7.5,0xcdd1d6);
+[-1,1].forEach(d=>{part(at(chest,[f,5],[u,3],[l,d*5]),f,u,l,2.6,4,5.2,c('chest'));
+part(at(S,[u,1],[l,d*5],[f,-2]),f,u,l,4,3,6,gr);
+[0,1,2].forEach(i=>part(at(M.clone().lerp(Hip,i*.3),[f,5.2],[l,d*2.3]),f,u,l,1.8,2,2.1,c('abs')));
+part(at(Hip,[f,-5],[l,d*4.5]),f,u,l,5,6,4.8,has('glute')?red:0x3d4550)});
+part(Hip,f,u,l,6.5,6.5,9.5,0x3d4550);
+rod(S,H,3.6,c('neck'));
+const h=frame(S,H,n);part(H,h.f,h.u,h.l,7,8.5,6.5,0xd8dbdf);
+part(at(H,[h.u,3.5],[h.f,-1.5]),h.f,h.u,h.l,7.3,6,6.8,0x4a4f57);
+part(at(H,[h.f,7],[h.u,-1]),h.f,h.u,h.l,1.8,2.2,1.3,0xc3c7cd);
+[-1,1].forEach(d=>{orb(at(H,[h.f,6.3],[h.u,1],[h.l,d*2.4]),.9,.9,.9,0x2b2f36);orb(at(H,[h.l,d*6.5]),1.8,2.6,1.2,0xc3c7cd)})}
+// برجستگی عضله‌ی دست و پا
+function belly(a,b,t,off,r,key,has){const d=b.clone().sub(a),len=d.length();d.normalize();
+const m=orb(at(a,[d,len*t],[off,1]),r,len*.3,r,has(key)?0xd9452b:0xb4bac2);m.quaternion.setFromUnitVectors(Y,d)}
+let T=0,paused=false,slow=false;
+MV['لانج']=['100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 103,52 106,70 103,52 106,70', '100,34 100,50 100,66 100,82 124,84 124,110 92,106 66,108 102,68 104,84 102,68 104,84', 'th glute', 'hand'];
+MV['سوپرمن']=['30,98 46,102 72,102 98,102 128,104 158,106 128,104 158,106 30,106 12,108 30,106 12,108', '30,80 46,90 72,102 98,102 128,96 156,84 128,96 156,84 30,84 12,76 30,84 12,76', 'glute', ''];
+MV['پلانک']=['38,72 54,80 80,86 106,92 134,100 162,108 134,100 162,108 54,108 34,108 54,108 34,108', '38,73 54,81 80,86 106,91 134,100 162,108 134,100 162,108 54,108 34,108 54,108 34,108', 'abs', ''];
+MV['کرانچ']=['30,94 46,99 72,99 98,99 122,74 140,108 122,74 140,108 44,82 30,88 44,82 30,88', '42,74 54,86 74,96 98,99 122,74 140,108 122,74 140,108 58,68 42,70 58,68 42,70', 'abs', ''];
+MV['سگ و پرنده']=['42,62 58,70 82,70 106,70 106,106 134,106 106,106 134,106 58,90 58,108 58,90 58,108', '42,62 58,70 82,70 106,70 106,106 134,106 136,70 168,68 38,68 18,66 58,90 58,108', 'glute abs', ''];
+MV['کشش کبرا']=['30,100 46,102 72,104 98,104 128,106 158,108 128,106 158,108 58,108 40,108 58,108 40,108', '46,66 54,82 72,98 98,104 128,106 158,108 128,106 158,108 50,100 36,108 50,100 36,108', 'abs', ''];
+MV['پرس سرشانه']=['100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 108,52 110,34 108,52 110,34', '100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 104,18 102,1 104,18 102,1', 'up', 'hand'];
+MV['پارویی خم']=['132,40 118,48 103,55 86,64 100,86 96,110 100,86 96,110 118,68 118,86 118,68 118,86', '132,40 118,48 103,55 86,64 100,86 96,110 100,86 96,110 98,46 106,66 98,46 106,66', 'up', 'hand'];
+MV['پشت بازو']=['100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 104,16 86,30 104,16 86,30', '100,18 100,34 100,50 100,68 102,89 100,110 102,89 100,110 104,16 108,-2 104,16 108,-2', 'up', 'hand'];
+function figure(n){if(!window.THREE||!init3d()){app.insertAdjacentHTML('beforeend','<p>نمایش سه‌بعدی روی این گوشی باز نشد.</p>');return}
+sg=sg||new THREE.SphereGeometry(1,32,22);cg=cg||new THREE.CylinderGeometry(1,1,1,14);
+const [s,e,red,w]=MV[n],a=P(s),b=P(e),t0=Date.now(),has=k=>red.includes(k);
+app.append(R.domElement);T=0;paused=false;const bar=document.createElement('div');bar.className='ctl';app.append(bar);
+[['توقف',b=>{paused=!paused;b.textContent=paused?'ادامه':'توقف'}],['آهسته',b=>{slow=!slow;b.textContent=slow?'عادی':'آهسته'}],['پهلو',()=>spin=0],['روبه‌رو',()=>spin=-Math.PI/2],['سه‌رخ',()=>spin=-.7]].forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.className='alt';b.onclick=()=>f(b);bar.append(b)});app.insertAdjacentHTML('beforeend','<p>با انگشت بچرخونش. قرمز یعنی عضله‌ی درگیر.</p>');
+const draw=()=>{if(!paused)T+=slow?18:40;const k=Math.min(1,Math.max(0,.5-Math.cos(T/3600*2*Math.PI)*.68));
+const p=a.map((q,i)=>[q[0]+(b[i][0]-q[0])*k,q[1]+(b[i][1]-q[1])*k]);
+while(body.children.length)body.remove(body.children[0]);
+const [H,S,M,Hip]=[0,1,2,3].map(i=>V(p[i],0));
+anatomy(H,S,M,Hip,n,has);const F=frame(M,S,n).f;
+[[-1,4,8],[1,6,10]].forEach(([side,ki,ei])=>{const sh=V(p[1],side*13),hp=V(p[3],side*6),kn=V(p[ki],side*8),ft=V(p[ki+1],side*8),el=V(p[ei],side*16),wr=V(p[ei+1],side*16);
+orb(sh,5,5,5,0xaab1ba);rod(S,sh,3.5,0xc9ced4);
+rod(sh,el,3.4,0xcdd1d6);rod(el,wr,2.6,0xcdd1d6);rod(hp,kn,5,0xcdd1d6);rod(kn,ft,3.2,0xcdd1d6);
+const fw=k=>F.clone().multiplyScalar(k);
+belly(sh,el,.5,fw(1.8),3.2,n==='جلو بازو'||n==='پارویی خم'?'up':'',has);belly(sh,el,.45,fw(-1.8),3.3,['شنا روی زانو','پشت بازو','پرس سرشانه'].includes(n)?'up':'',has);
+belly(el,wr,.32,fw(.8),3.2,'fore',has);belly(el,wr,.32,fw(-1),2.8,'fore',has);
+belly(hp,kn,.5,fw(2.6),4.8,'th',has);belly(hp,kn,.45,fw(-2.2),4.5,'th',has);
+belly(kn,ft,.3,fw(-2.2),3.9,'calf',has);belly(kn,ft,.35,fw(1),2.8,'calf',has);
+[el,wr,kn,ft].forEach(j=>orb(j,2.6,2.6,2.6,0xe6e9ec));orb(wr,3,3,3,0xd3d7dc);orb(ft,5,2.5,3.5,0x8b939d);
+if(w==='hand')bell(wr);
+if(w==='wrist'){const h=new THREE.Vector3(wr.x+18,wr.y-14+28*k,wr.z);rod(wr,h,2.4,0xd3d7dc);bell(h)}});
+if(w==='hip')bell(new THREE.Vector3(Hip.x-3,Hip.y+12,0));
+body.rotation.y=spin;R.render(scene,cam)};draw();anim=setInterval(draw,40)}
+function home(){stop();const day=new Date().getDay(),full=[6,1,3].includes(day);
+app.innerHTML=`<h1>تلاش</h1><p>امروز ${new Date().toLocaleDateString('fa-IR',{weekday:'long'})} است: ${full?'روز تمرین کامل':'روز کمر و گردن'}</p>`;
+btn('شروع تمرین امروز',()=>start(full));
+btn(full?'فقط کمر و گردن':'تمرین کامل',()=>start(!full),'alt');
+btn('تمرین قدرتی: '+(light?'۲ ست (سبک)':'۳ ست'),()=>{light=!light;home()},'alt');
+app.insertAdjacentHTML('beforeend','<p>اگه درد تیز یا بی‌حسی داشتی، تمرین رو قطع کن.</p><ol>'+(full?posture.concat(strength):posture).map(e=>'<li>'+e[0]+'</li>').join('')+'</ol>')}
+function start(full){try{ac=ac||new AudioContext()}catch(e){}
+list=full?posture.concat(strength.map(e=>{const c=[...e];if(light)c[4]=2;return c})):posture;i=0;set=1;show()}
+function show(){stop();const [n,d,a,b,sets,reps,sec,w]=list[i];
+app.innerHTML=`<p>حرکت ${fa(i+1)} از ${fa(list.length)}</p><h1>${n}</h1>`;figure(n);
+app.insertAdjacentHTML('beforeend',`<p>${d}</p>${w?'<p>دمبل '+w+'</p>':''}<p>ست ${fa(set)} از ${fa(sets)}</p><div class="big">${sec?fa(sec):fa(reps)+' تکرار'}</div>`);
+if(sec){const el=app.querySelector('.big');const b1=btn('شروع تایمر',()=>{b1.hidden=true;countdown(sec,el,next)})}
+btn(sec?'رد کردن':'ست تموم شد',next,sec?'alt':'');btn('خروج',home,'alt')}
+function next(){stop();if(set<list[i][4])set++;else{i++;set=1}
+if(i>=list.length){app.innerHTML='<h1>تمرین تموم شد، خسته نباشی</h1>';btn('برگشت',home);return}
+app.innerHTML=`<h1>استراحت</h1><div class="big rest"></div><p>بعدی: ${list[i][0]}، ست ${fa(set)}</p>`;
+countdown(45,app.querySelector('.big'),show);btn('رد کردن استراحت',show);btn('خروج',home,'alt')}
+home();
+</script><style>
+body{padding-bottom:80px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav[hidden]{display:none}
+nav button{margin:0 2px;border:0;background:transparent;color:var(--mut);padding:6px 0}
+nav button.on{background:var(--acc);color:var(--on)}
+.cups{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.cups button{font-size:2rem;margin:0;background:var(--card);border-color:var(--card);filter:grayscale(1);opacity:.4}
+.cups button.full{filter:none;opacity:1;border-color:var(--acc)}
+input,select{font:inherit;width:100%;margin-top:8px;padding:10px;border-radius:12px;border:2px solid var(--acc);background:var(--card);color:var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;background:var(--card);border-radius:12px;padding:4px 12px;margin-top:8px}
+.row button{width:auto;margin:0;padding:2px 10px}
+.week{display:flex;gap:6px;margin:12px 0}.week div{flex:1;background:var(--card);border-radius:10px;padding:8px 0}.week .done{background:var(--rest);color:var(--on)}
+</style>
+<nav></nav>
+<script>
+const mem={};
+const load=(k,d)=>{try{const v=localStorage.getItem(k);if(v)return JSON.parse(v)}catch(e){}return mem[k]??d};
+const save=(k,v)=>{mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const today=()=>new Date().toDateString(),nav=document.querySelector('nav');
+let tab='تمرین';
+const html=h=>app.insertAdjacentHTML('beforeend',h);
+function draw(){stop();nav.hidden=false;app.innerHTML='';nav.innerHTML='';
+['تمرین','آب','غذا','پیشرفت'].forEach(t=>{const b=document.createElement('button');b.textContent=t;b.className=t===tab?'on':'';b.onclick=()=>{tab=t;draw()};nav.append(b)});
+pages[tab]()}
+const extra=[
+['لانج','یک قدم جلو، هر دو زانو خم. هر دو طرف.','','',3,10],
+['سوپرمن','روی شکم، دست و پا رو کمی بالا بیار. زیاد قوس نده.','','',2,10],
+['پلانک','بدن صاف، شکم سفت، کمر نیفته.','','',3,0,20],
+['کرانچ','فقط شانه‌ها رو بلند کن، گردن رو نکش.','','',3,12],
+['سگ و پرنده','چهار دست‌وپا، دست و پای مخالف رو صاف کن.','','',3,10],
+['کشش کبرا','روی شکم، آروم سینه رو بالا بیار. اگه کمر درد گرفت، پایین بیا.','','',2,0,20],
+['پرس سرشانه','دمبل‌ها رو از کنار شانه بالا ببر.','','',3,12,0,'۳ کیلو'],
+['پارویی خم','کمر صاف، آرنج رو عقب بکش.','','',3,15,0,'۳ کیلو'],
+['پشت بازو','دمبل پشت سر، ساعد رو بالا ببر.','','',3,12,0,'۱ کیلو']];
+const core=()=>posture.concat(strength).map(e=>e[0]);
+const all=()=>posture.concat(strength.concat(extra).map(e=>{const c=[...e];if(light)c[4]=2;return c}));
+function run(names){try{ac=ac||new AudioContext()}catch(e){}list=all().filter(e=>names.includes(e[0]));i=0;set=1;nav.hidden=true;show()}
+const plans={'کمر و گردن':posture.map(e=>e[0]),'باسن و پا':['گرم کردن','پل باسن','بالا بردن پا به پهلو','اسکوات','ساق پا'],
+'سینه و دست':['گرم کردن','شنا روی زانو','جلو بازو','مچ، کف دست بالا','مچ، کف دست پایین'],'شکم و کمر':['گرم کردن','چرخش لگن','ددباگ','پل باسن'],'کشش سبک':['چرخش لگن','کشش جلوی لگن','عقب بردن چونه']};
+const pages={
+'تمرین'(){const full=[6,1,3].includes(new Date().getDay());html(`<h1>تلاش</h1><p>${new Date().toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long'})}</p>`);
+btn('تمرین امروز: '+(full?'کامل':'کمر و گردن'),()=>run(full?core():plans['کمر و گردن']));
+html('<p>یا یکی از برنامه‌ها:</p>');for(const k in plans)btn(k,()=>run(plans[k]),'alt');
+btn('ست‌های قدرتی: '+(light?'۲ (سبک)':'۳'),()=>{light=!light;draw()},'alt');html('<p>اگه درد تیز یا بی‌حسی داشتی، قطع کن.</p>')},
+'آب'(){const n=load('water'+today(),0);html(`<h1>آب امروز</h1><div class="big">${fa(n)} لیوان</div><div class="cups"></div><p>هر لیوانی که خوردی رو بزن. تشنگی‌ات رو هم ملاک بگیر، مخصوصاً روزهای باشگاه.</p>`);
+const g=app.querySelector('.cups');for(let k=1;k<=Math.max(8,n+1);k++){const b=document.createElement('button');b.textContent='🥛';b.className=k<=n?'full':'';b.setAttribute('aria-label','لیوان '+k);b.onclick=()=>{save('water'+today(),k===n?k-1:k);draw()};g.append(b)}},
+'غذا'(){const foods={'غذای دیگه':'','نان (یک کف دست)':80,'برنج (یک لیوان پخته)':200,'تخم‌مرغ':75,'مرغ (یک تکه)':200,'خورشت (یک کاسه)':300,'ماست (یک کاسه)':100,'شیر (یک لیوان)':140,'پنیر (یک قوطی کبریت)':80,'میوه (یک عدد)':80,'خرما (سه عدد)':80},key='food'+today(),f=load(key,[]);
+html(`<h1>امروز چی خوردی؟</h1><select aria-label="غذا">${Object.keys(foods).map(k=>`<option>${k}</option>`).join('')}</select><input id="fn" placeholder="اسم غذا"><input id="fc" type="number" inputmode="numeric" placeholder="کالری (اگه می‌دونی)">`);
+const sel=app.querySelector('select'),fn=app.querySelector('#fn'),fc=app.querySelector('#fc');sel.onchange=()=>{const v=foods[sel.value];fn.value=v?sel.value:'';fc.value=v};
+btn('ثبت کن',()=>{if(!fn.value.trim())return fn.focus();f.push([fn.value.trim(),Math.max(0,+fc.value||0)]);save(key,f);draw()});
+f.forEach(([n,c],k)=>{const r=document.createElement('div');r.className='row';const t=document.createElement('span');t.textContent=n+(c?' ('+fa(c)+' کالری)':'');const x=document.createElement('button');x.textContent='حذف';x.className='alt';x.onclick=()=>{f.splice(k,1);save(key,f);draw()};r.append(t,x);app.append(r)});
+html(`<p>جمع تقریبی: ${fa(f.reduce((s,x)=>s+x[1],0))} کالری</p><p>عددها حدودی‌ان و فقط برای آشنایی‌ان، سقف یا هدف نیستن. بدنِ فعال به غذای کافی نیاز داره.</p>`)},
+'پیشرفت'(){const d=load('done',[]);html('<h1>۷ روز اخیر</h1><div class="week"></div>');const w=app.querySelector('.week');
+for(let k=6;k>=0;k--){const x=new Date(Date.now()-k*864e5),ok=d.includes(x.toDateString());w.insertAdjacentHTML('beforeend',`<div class="${ok?'done':''}">${x.toLocaleDateString('fa-IR',{weekday:'narrow'})}<br>${ok?'✓':'-'}</div>`)}
+html(`<p>روزهایی که تمرین کردی: ${fa(d.length)}</p><p>روز استراحت هم جزو برنامه‌ست.</p>`)}};
+home=draw;
+const oldNext=next;next=function(){oldNext();if(i>=list.length){const d=load('done',[]);if(!d.includes(today())){d.push(today());save('done',d)}}};
+draw();
+</script>
+<style>
+body{background:linear-gradient(180deg,rgba(139,63,201,.18),transparent 320px),var(--bg);min-height:100vh}
+h1{font-size:1.6rem;font-weight:800}
+button{border-radius:999px;box-shadow:0 3px 0 rgba(0,0,0,.18)}button:active{transform:translateY(2px);box-shadow:none}
+nav{border-radius:22px 22px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.15)}nav button{box-shadow:none;border-radius:14px;line-height:1.4}
+.hero{background:linear-gradient(135deg,#8b3fc9,#c2365a);color:#fff;border-radius:24px;padding:18px;text-align:right}.hero p{color:#fff}
+.hero button{background:#fff;color:#2d1635;border-color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid button{border-radius:20px;background:var(--card);color:var(--ink);border:0;margin:0;padding:16px 8px}.grid b{display:block;font-size:2rem}
+.ctl{display:flex;gap:4px}.ctl button{font-size:.8rem;padding:6px 0}
+</style>
+<script>
+const run_=names=>all().filter(e=>names.includes(e[0])).reduce((t,e)=>t+e[4]*((e[6]||40)+45),0)/60;
+Object.assign(plans,{'کل بدن سریع':['گرم کردن','اسکوات','شنا روی زانو','پارویی خم','پلانک'],'بالاتنه':['گرم کردن','پرس سرشانه','پارویی خم','جلو بازو','پشت بازو'],'صبحگاهی':['عقب بردن چونه','کشش کبرا','سگ و پرنده','کشش جلوی لگن'],'میان‌تنه':['گرم کردن','پلانک','کرانچ','ددباگ','سوپرمن'],'پا و تعادل':['گرم کردن','لانج','اسکوات','سگ و پرنده','ساق پا']});
+pages['تمرین']=function(){const full=[6,1,3].includes(new Date().getDay());
+html(`<div class="hero"><p>${new Date().toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long'})}</p><h1>${full?'امروز تمرین کامل':'امروز کمر و گردن'}</h1></div>`);
+const h=app.querySelector('.hero'),go=btn('شروع کن',()=>run(full?core():plans['کمر و گردن']));h.append(go);
+html('<p>برنامه‌های دیگه</p><div class="grid"></div>');const g=app.querySelector('.grid'),ic=['🧘','🦵','💪','🔥','🌙','⚡','🏋️','🌅','🎯','🧩'];
+Object.keys(plans).forEach((k,n)=>{const b=document.createElement('button');const min=Math.round(run_(plans[k]));b.innerHTML=`<b>${ic[n]}</b>${k}<br><small>${fa(plans[k].length)} حرکت، حدود ${fa(min)} دقیقه</small>`;b.onclick=()=>run(plans[k]);g.append(b)});
+btn('ست‌های قدرتی: '+(light?'۲ (سبک)':'۳'),()=>{light=!light;draw()},'alt')};
+pages['پیشرفت']=function(){const log=load('log',{}),done=load('done',[]),t=log[today()]||{};
+const put=o=>{log[today()]={...t,...o};save('log',log);draw()};
+html('<h1>پیشرفت من</h1><div class="week"></div>');const w=app.querySelector('.week');let sum=0;
+for(let k=6;k>=0;k--){const x=new Date(Date.now()-k*864e5),d=x.toDateString(),e=log[d]||{},ok=e.min||done.includes(d);sum+=e.min||0;
+w.insertAdjacentHTML('beforeend',`<div class="${ok?'done':''}">${x.toLocaleDateString('fa-IR',{weekday:'narrow'})}<br>${ok?'💪':e.rest?'😴':'-'}</div>`)}
+html(`<p>این هفته ${fa(sum)} دقیقه تمرین ثبت کردی.</p><p>امروز: ${t.min?fa(t.min)+' دقیقه تمرین':t.rest?'استراحت':'هنوز چیزی ثبت نشده'}</p><input id="m" type="number" inputmode="numeric" placeholder="چند دقیقه تمرین کردی؟">`);
+btn('ثبت تمرین',()=>{const v=+app.querySelector('#m').value;if(v>0)put({min:Math.min(v,600),rest:false})});
+btn('امروز استراحت کردم',()=>put({rest:true,min:0}),'alt');
+html('<p>خواب دیشب (ساعت)</p><input id="s" type="number" inputmode="decimal" aria-label="خواب دیشب"><p>حال امروز</p><select id="f" aria-label="حال امروز"><option></option><option>پرانرژی</option><option>معمولی</option><option>خسته</option><option>بدن‌درد</option></select><input id="n" placeholder="یادداشت امروز">');
+const s=app.querySelector('#s'),f=app.querySelector('#f'),n=app.querySelector('#n');s.value=t.sleep||'';f.value=t.feel||'';n.value=t.note||'';
+btn('ذخیره‌ی خواب و یادداشت',()=>put({sleep:s.value,feel:f.value,note:n.value}))};
+draw();
+</script>
+<style>
+.ico{display:inline-grid;place-items:center;width:58px;height:58px;border-radius:20px;font-size:2rem;font-style:normal;background:linear-gradient(145deg,#d9a8ff,#8b3fc9);box-shadow:inset 0 3px 6px rgba(255,255,255,.6),inset 0 -5px 8px rgba(0,0,0,.25),0 8px 14px rgba(139,63,201,.35);text-shadow:0 4px 4px rgba(0,0,0,.35)}
+.grid button,.hero,.tile,.week div{box-shadow:0 6px 0 rgba(0,0,0,.12),0 12px 22px rgba(0,0,0,.12)}
+.grid button:active{transform:perspective(300px) rotateX(12deg) scale(.96)}
+.hero{transform:perspective(700px) rotateX(3deg)}
+.pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.pick button,.tile{background:var(--card);color:var(--ink);border:2px solid transparent;border-radius:20px;margin:0;padding:10px 4px}
+.pick button.on{border-color:var(--acc);transform:scale(1.06)}
+.pick span{display:block;font-size:2.4rem;filter:drop-shadow(0 6px 4px rgba(0,0,0,.3))}
+nav button span{display:block;font-size:1.4rem;filter:drop-shadow(0 3px 2px rgba(0,0,0,.3))}nav button{font-size:.75rem}
+</style>
+<script>
+const getLog=()=>load('log',{}),setToday=o=>{const l=getLog();l[today()]={...l[today()],...o};save('log',l);draw()};
+function picker(title,key,opts){const cur=(getLog()[today()]||{})[key];html(`<p>${title}</p><div class="pick"></div>`);const g=app.querySelectorAll('.pick');
+opts.forEach(([e,t])=>{const b=document.createElement('button');b.innerHTML=`<span>${e}</span>${t}`;b.className=cur===t?'on':'';b.setAttribute('aria-pressed',cur===t);b.onclick=()=>setToday({[key]:t});g[g.length-1].append(b)})}
+pages['حال']=function(){html('<h1>حال و خواب</h1>');
+picker('امروز حالت چطوره؟','feel',[['🤩','عالی'],['🙂','خوب'],['😐','معمولی'],['🥱','خسته'],['🤕','بدن‌درد'],['😔','بی‌حوصله']]);
+const f=(getLog()[today()]||{}).feel,tips={'خسته':'امروز سبک‌تر تمرین کن یا استراحت کن.','بدن‌درد':'به عضله‌ها استراحت بده. درد تیز یا ادامه‌دار رو به یه بزرگ‌تر یا پزشک بگو.','بی‌حوصله':'اشکالی نداره، چند تا کشش آروم هم کافیه. اگه چند روز این‌طوری موند، با کسی که بهش اعتماد داری حرف بزن.'};
+if(tips[f])html(`<p>${tips[f]}</p>`);
+picker('دیشب چقدر خوابیدی؟','sleep',[['😵','کمتر از ۶'],['😪','۶ تا ۷'],['😌','۷ تا ۸'],['😴','۸ تا ۹'],['🌟','۹ تا ۱۰'],['🛌','بیشتر از ۱۰']])};
+pages['پیشرفت']=function(){const log=getLog(),done=load('done',[]),t=log[today()]||{};
+const trained=d=>(log[d]||{}).min>0||done.includes(d),day=k=>new Date(Date.now()-k*864e5);
+let streak=0,k=trained(today())||(log[today()]||{}).rest?0:1;for(;k<400;k++){const d=day(k).toDateString();if(trained(d))streak++;else if(!(log[d]||{}).rest)break}
+let week=0,month=0,count=0;for(let j=0;j<30;j++){const d=day(j).toDateString(),m=(log[d]||{}).min||0;month+=m;if(j<7)week+=m;if(trained(d))count++}
+html(`<h1>پیشرفت من</h1><div class="pick"><div class="tile"><span>🔥</span>${fa(streak)} روز پیوسته</div><div class="tile"><span>⏱️</span>${fa(week)} دقیقه در هفته</div><div class="tile"><span>📅</span>${fa(count)} روز در ماه</div></div><div class="week"></div>`);
+const w=app.querySelector('.week');for(let j=6;j>=0;j--){const d=day(j),s=d.toDateString(),ok=trained(s);w.insertAdjacentHTML('beforeend',`<div class="${ok?'done':''}">${d.toLocaleDateString('fa-IR',{weekday:'narrow'})}<br>${ok?'💪':(log[s]||{}).rest?'😴':'-'}</div>`)}
+picker('امروز چی کار کردی؟','kind',[['🏠','تمرین خونه'],['🏋️','باشگاه'],['🚶','پیاده‌روی'],['🧘','کشش'],['⚽','ورزش دیگه'],['😴','استراحت']]);
+html(`<p>چند دقیقه؟ ${t.min?'(ثبت‌شده: '+fa(t.min)+')':''}</p><div class="pick"></div>`);const g=app.querySelectorAll('.pick'),mg=g[g.length-1];
+[10,20,30,45,60,90].forEach(m=>{const b=document.createElement('button');b.textContent=fa(m);b.className=t.min===m?'on':'';b.onclick=()=>setToday({min:m,rest:false});mg.append(b)});
+btn('امروز استراحت کردم',()=>setToday({rest:true,min:0,kind:'استراحت'}),'alt');
+html(`<h1>مدال‌ها</h1><div class="pick">${[['🥉','۳ روز پیوسته',streak>=3],['🥈','۱۰ روز در ماه',count>=10],['🥇','۳۰۰ دقیقه در ماه',month>=300]].map(([e,n,ok])=>`<div class="tile" style="opacity:${ok?1:.35}"><span>${e}</span>${n}</div>`).join('')}</div>`)};
+const icons={'تمرین':'🏋️','آب':'💧','غذا':'🍎','حال':'😊','پیشرفت':'🏆'},base=draw;
+draw=function(){base();nav.innerHTML='';for(const k in icons){const b=document.createElement('button');b.innerHTML=`<span>${icons[k]}</span>${k}`;b.className=k===tab?'on':'';b.onclick=()=>{tab=k;draw();scrollTo(0,0)};nav.append(b)}
+app.querySelectorAll('.grid b').forEach(x=>x.className='ico')};
+home=draw;draw();
+</script>
+<style>.xp{height:14px;border-radius:9px;background:var(--card);overflow:hidden}.xp i{display:block;height:100%;background:linear-gradient(90deg,#8b3fc9,#ff6b81)}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.month div{background:var(--card);border-radius:8px;font-size:.85rem;padding:5px 0}.month .done{background:var(--rest);color:var(--on)}
+nav button{font-size:.68rem;min-width:0}</style>
+<script>
+icons['بیشتر']='✨';
+const baseCount=countdown;countdown=(s,el,done)=>baseCount(s===45?load('rest',45):s,el,done);
+function challenges(){const L=[['🐣','مبتدی'],['🚶','نیمه‌آماده'],['🪖','سرباز'],['🏃','چابک'],['🛡️','مبارز'],['🦅','عقاب'],['🐯','ببر'],['🦁','شیر'],['🤼','پهلوان'],['👑','اسطوره']];
+const won=load('won',[]),key='ch'+today(),mark=load(key,[]);
+// سطح امروز از روزهای کامل‌شده‌ی قبلی ساخته می‌شه تا وسط روز عوض نشه
+const prev=won.filter(d=>d!==today()).length,h=Math.min(prev,9),lv=Math.min(prev+(won.includes(today())?1:0),9);
+const list=[`🏋️ ${fa(10+h*2)} تا اسکوات (روز استراحت: کشش ${fa(5+h)} دقیقه)`,`🧘 ${fa(2+Math.floor(h/3))} ست عقب بردن چونه و چرخش لگن`,`💧 ${fa(Math.min(5+Math.floor(h/2),8))} لیوان آب`];
+html(`<div class="hero" style="text-align:center"><div style="font-size:4rem">${L[lv][0]}</div><h1>سطح ${fa(lv+1)}: ${L[lv][1]}</h1><p>${lv<9?'بعدی: '+L[lv+1][0]+' '+L[lv+1][1]:'به بالاترین سطح رسیدی'}</p></div><h1>چالش‌های امروز</h1>`);
+list.forEach((t,k)=>{const on=mark.includes(k),b=btn((on?'✅ ':'⬜ ')+t,()=>{const m=on?mark.filter(x=>x!==k):[...mark,k];save(key,m);const w=won.filter(d=>d!==today());if(m.length===3){w.push(today());beep()}save('won',w);const y=scrollY;draw();scrollTo(0,y)},'alt');b.setAttribute('aria-pressed',on);if(on){b.style.textDecoration='line-through';b.style.opacity='.6'}});
+html(`<p>${won.includes(today())?'🎉 هر سه تا انجام شد! فردا چالش‌های سطح جدید میان.':'هر سه رو انجام بده تا یک سطح بالا بری. روزی که نرسی، سطحت کم نمی‌شه.'}</p>`);
+const set=new Set(won);let streak=0;for(let k=set.has(today())?0:1;k<400&&set.has(new Date(Date.now()-k*864e5).toDateString());k++)streak++;
+html(`<h1>مسیر سطح‌ها</h1><div class="pick"><div class="tile"><span>🔥</span>${fa(streak)} روز پشت هم</div><div class="tile"><span>✅</span>${fa(set.size)} روز کامل</div><div class="tile"><span>🎯</span>${fa(mark.length)} از ۳ امروز</div></div><div class="xp"><i style="width:${mark.length/3*100}%"></i></div>`);
+const cur=Math.min(won.length,9);L.forEach(([e,n],k)=>html(`<div class="row" style="${k===cur?'outline:3px solid var(--acc)':k>cur?'opacity:.5':''}"><span style="font-size:1.6rem">${e}</span><span>سطح ${fa(k+1)}: ${n}</span><span>${k<cur?'✅':k===cur?'📍 اینجایی':'🔒 '+fa(k-cur)+' روز کامل'}</span></div>`))}
+pages['بیشتر']=function(){const log=getLog(),done=load('done',[]),t=log[today()]||{};
+const days=new Set([...done,...Object.keys(log).filter(d=>log[d].min>0)]);
+challenges();
+html('<h1>تمرین خودت رو بساز</h1><div class="pick"></div>');const g=app.querySelector('.pick'),mine=load('mine',[]);
+all().forEach(e=>{const b=document.createElement('button');b.textContent=e[0];b.className=mine.includes(e[0])?'on':'';b.onclick=()=>{const k=mine.indexOf(e[0]);k<0?mine.push(e[0]):mine.splice(k,1);save('mine',mine);const y=scrollY;draw();scrollTo(0,y)};g.append(b)});
+btn('شروع تلاش',()=>{if(mine.length)run(mine)});
+html('<h1>کتابخانه‌ی حرکات</h1><select aria-label="حرکت"><option value="">یک حرکت انتخاب کن</option>'+all().map(e=>`<option>${e[0]}</option>`).join('')+'</select>');
+const sel=app.querySelector('select');sel.onchange=()=>{const e=all().find(x=>x[0]===sel.value);if(!e)return;stop();app.innerHTML=`<h1>${e[0]}</h1><p>${e[1]}</p>`;figure(e[0]);btn('برگشت',draw)};
+html(`<p>زمان استراحت بین ست‌ها: ${fa(load('rest',45))} ثانیه</p>`);btn('تغییر زمان استراحت',()=>{const v=load('rest',45);save('rest',v>=90?30:v+15);const y=scrollY;draw();scrollTo(0,y)},'alt')};
+draw();
+</script>
+<style>nav{padding-left:2px;padding-right:2px}nav button{font-size:.62rem;margin:0;padding:6px 0}
+.sport{font-size:5rem;background:linear-gradient(145deg,#8b3fc9,#c2365a);border-radius:24px;padding:14px;filter:drop-shadow(0 8px 8px rgba(0,0,0,.25))}
+.info{text-align:right;background:var(--card);border-radius:16px;padding:10px 14px;margin-top:10px}.info p{color:var(--ink)}
+a.go{display:block;margin-top:10px;color:var(--acc);font-weight:800}</style>
+<script>
+// [استیکر، نام، معرفی، قوانین، وسایل، قهرمان‌ها، عبارت عکس]  قهرمان‌ها با ; جدا شدن
+const sports=[
+['⚽','فوتبال','پرطرفدارترین ورزش دنیا. دو تیم ۱۱ نفره با پا و سر توپ رو به دروازه‌ی حریف می‌رسونن. استقامت، سرعت و همکاری تیمی مهمه.','دو نیمه‌ی ۴۵ دقیقه‌ای. فقط دروازه‌بان داخل محوطه می‌تونه دست بزنه. آفساید، کارت زرد و قرمز داره.','توپ، دروازه، کفش استوک‌دار، ساق‌بند، دستکش دروازه‌بان','پله: سه بار قهرمان جام جهانی شد (۱۹۵۸، ۶۲، ۷۰);لیونل مسی: بعد از سال‌ها ناکامی ملی ادامه داد و ۲۰۲۲ قهرمان جهان شد;علی دایی: با سرزنی و پشتکار بیش از ۱۰۰ گل ملی زد','football'],
+['🏟️','فوتسال','فوتبال سالنی ۵ نفره با توپ کوچک‌تر و کم‌جهش. تکنیک و تصمیم سریع حرف اول رو می‌زنه.','دو نیمه‌ی ۲۰ دقیقه‌ی مفید. تعویض آزاده و خطاهای زیاد تیم جریمه داره.','توپ فوتسال، کفش سالنی، ساق‌بند','فالکائو: با دریبل‌های خلاقانه معروف‌ترین بازیکن فوتسال شد;تیم ملی ایران: بارها قهرمان آسیا شده','futsal'],
+['🏐','والیبال','دو تیم ۶ نفره توپ رو از روی تور رد می‌کنن. پرش و هماهنگی خیلی مهمه.','هر تیم حداکثر ۳ ضربه. ست ۲۵ امتیازی با اختلاف ۲، ست پنجم ۱۵.','توپ، تور، کفش سالنی، زانوبند','کارچ کیرالی: هم در سالنی و هم ساحلی طلای المپیک گرفت;سعید معروف: با پاس‌سازی خلاق تیم ایران رو در سطح جهان مطرح کرد','volleyball'],
+['🏀','بسکتبال','دو تیم ۵ نفره توپ رو داخل سبد می‌ندازن. سرعت، پرش و دقت لازمه.','۴ کوارتر ۱۰ دقیقه‌ای (فیبا). حمله ۲۴ ثانیه‌ست. دویدن بدون دریبل خطاست.','توپ، حلقه و تخته، کفش ساق‌دار','مایکل جردن: با رقابت‌طلبی و تمرین سخت ۶ بار قهرمان NBA شد;استفن کری: با هزاران تمرین شوت، بازی سه‌امتیازی رو متحول کرد;حامد حدادی: اولین ایرانی NBA','basketball'],
+['🤾','هندبال','ترکیب دویدن، پاس و شوت قدرتی با دست، ۷ نفره.','دو نیمه‌ی ۳۰ دقیقه‌ای. بیشتر از ۳ قدم یا ۳ ثانیه نگه داشتن توپ خطاست.','توپ، دروازه، کفش سالنی','نیکولا کاراباتیچ: سال‌ها ستون تیم فرانسه بود و ۳ طلای المپیک برد','handball'],
+['🎾','تنیس','ضربه با راکت از روی تور، تک‌نفره یا دونفره. یکی از سخت‌ترین ورزش‌ها از نظر ذهنی.','امتیازها ۱۵، ۳۰، ۴۰ و گیم. هر ست معمولاً ۶ گیم.','راکت، توپ، تور، کفش','نواک جوکوویچ: با انعطاف و تمرکز بالا ۲۴ گرند اسلم برد;سرنا ویلیامز: با سرویس قدرتمند ۲۳ گرند اسلم برد','tennis'],
+['🏸','بدمینتون','سریع‌ترین ورزش راکتی با توپ پَردار.','گیم ۲۱ امتیازی، بهترین از ۳ گیم.','راکت، توپک، تور','لین دان: با حرکت پای عالی دو طلای المپیک گرفت','badminton'],
+['🏓','تنیس روی میز','واکنش خیلی سریع و کنترل چرخش توپ.','گیم ۱۱ امتیازی با اختلاف ۲. سرویس هر ۲ امتیاز عوض می‌شه.','راکت، توپ، میز، تور','ما لونگ: تکنیک کاملی ساخت و دو طلای انفرادی المپیک برد;یان اووه والدنر: با خلاقیت سال‌ها حریف برتر چینی‌ها بود','table tennis'],
+['🤼','کشتی','ورزش اول مدال‌آور ایران. قدرت، استقامت و تاکتیک.','دو وقت ۳ دقیقه‌ای. آزاد: پا مجازه. فرنگی: فقط بالاتنه. ضربه‌فنی برد فوریه.','تشک، دوبنده، کفش، گوشی محافظ','غلامرضا تختی: طلای ۱۹۵۶ و محبوب به‌خاطر جوانمردی;حسن یزدانی: با فشار پیوسته روی حریف طلای ۲۰۱۶ گرفت','wrestling'],
+['🏋️','وزنه‌برداری','بالا بردن بیشترین وزنه بالای سر. تکنیک به اندازه‌ی قدرت مهمه.','یک‌ضرب و دوضرب، هر کدوم ۳ تلاش. فقط با مربی تمرین کن.','هالتر، صفحه، کفش مخصوص، کمربند، پودر منیزیم','حسین رضازاده: دو طلای المپیک و چند رکورد جهان;نعیم سلیمان‌اوغلو: با قد کوتاه تا حدود سه برابر وزنش رو بالا برد و ۳ طلا گرفت','weightlifting'],
+['💪','پاورلیفتینگ','رقابت قدرت در سه حرکت.','اسکوات، پرس سینه و ددلیفت، هر کدوم ۳ تلاش. مجموع بهترین‌ها حساب می‌شه.','هالتر، رک، نیمکت، کمربند','اد کوآن: با پیشرفت تدریجی و برنامه‌ریزی‌شده ده‌ها رکورد زد','powerlifting'],
+['☯️','هاپکیدو','هنر رزمی کره‌ای برای دفاع شخصی: قفل مفصل، پرتاب، ضربه و استفاده از نیروی حریف.','بیشتر آزمون فنی و کمربنده و مسابقه‌ی المپیکی نداره. قوانین مسابقه بین سازمان‌ها فرق داره.','دوبوک، کمربند، تشک، محافظ','چوی یونگ‌سول: بنیان‌گذار این رشته;جی هان‌جه: با آموزش و معرفی در فیلم‌ها جهانی‌اش کرد','hapkido'],
+['🥋','تکواندو','هنر رزمی کره‌ای با تأکید روی ضربه‌ی پا.','معمولاً ۳ راند ۲ دقیقه‌ای. ضربه به سر و چرخشی امتیاز بیشتری داره.','دوبوک، هوگو، کلاه، ساق و ساعدبند','هادی ساعی: با تجربه و زمان‌بندی دو طلای المپیک گرفت;استیون لوپز: دو طلای المپیک','taekwondo'],
+['🥊','کاراته','هنر رزمی ژاپنی با کاتا (فرم) و کومیته (مبارزه).','کومیته حدود ۳ دقیقه. امتیاز ۱، ۲ و ۳. ضربه باید کنترل‌شده باشه.','گی، کمربند، دستکش، لثه‌بند','سجاد گنج‌زاده: طلای المپیک توکیو;رافائل آقایف: با سرعت انفجاری چند بار قهرمان جهان شد','karate'],
+['🤸‍♂️','جودو','«راه نرمی»: زمین زدن حریف با استفاده از تعادل خودش.','۴ دقیقه. ایپون (پرتاب کامل) برد فوریه. امتیاز طلایی اگه مساوی بشن.','جودوگی، کمربند، تاتامی','تدی رینر: با قدرت و مدیریت مبارزه ۵ طلای المپیک گرفت;تادامیرو نومورا: ۳ طلای پیاپی','judo'],
+['🥊','بوکس','مبارزه با مشت؛ استقامت و حرکت پا کلیدیه.','آماتور ۳ راند ۳ دقیقه‌ای. ضربه زیر کمر خطاست.','دستکش، بانداژ، کلاه، لثه‌بند، کیسه','محمدعلی کلی: با حرکت پای سبک سه بار قهرمان سنگین‌وزن شد;مانی پاکیائو: در ۸ دسته‌ی وزنی قهرمان شد','boxing'],
+['🦵','موی‌تای','بوکس تایلندی با مشت، پا، زانو و آرنج. خیلی سخت.','راندهای ۳ دقیقه‌ای، زیر نظر داور.','دستکش، شورت، لثه‌بند، محافظ ساق','سنچای: با خلاقیت و زمان‌بندی افسانه شد;سامارت: هم در موی‌تای و هم بوکس قهرمان شد','muay thai'],
+['🐉','ووشو','هنر رزمی چینی: تالو (فرم نمایشی) و ساندا (مبارزه).','تالو نمره‌ی اجرا داره. ساندا راندی با ضربه و پرتابه.','لباس ووشو، دستکش، محافظ، سلاح تمرینی','جت لی: قبل از بازیگری چند بار قهرمان چین شد;خواهران منصوریان: مدال‌های جهانی در ساندا','wushu'],
+['🤺','شمشیربازی','شطرنج سریع با شمشیر: فلوره، اپه و سابر.','اولین لمس معتبر امتیازه. حذفی تا ۱۵ امتیاز.','شمشیر، ماسک، لباس ایمنی، دستکش','والنتینا وتزالی: ۶ طلای المپیک;آرون سیلادی: ۳ طلای پیاپی انفرادی سابر','fencing'],
+['🏹','تیراندازی با کمان','تمرکز، آرامش و ثبات بدن.','در المپیک فاصله ۷۰ متر؛ مرکز هدف ۱۰ امتیاز.','کمان، تیر، هدف، ساعدبند، انگشتی','کیم سو-نیونگ: با ثبات فوق‌العاده ۴ طلای المپیک;زهرا نعمتی: بعد از تصادف ادامه داد و چند طلای پارالمپیک گرفت','archery'],
+['🤸','ژیمناستیک','انعطاف، قدرت و تعادل؛ از سخت‌ترین رشته‌ها.','داورها به سختی و کیفیت اجرا نمره می‌دن.','خرک، حلقه، پارالل، بارفیکس، چوب موازنه، تشک','سیمون بایلز: حرکت‌هایی به اسم خودش ثبت کرد و ۷ طلای المپیک گرفت;نادیا کومانچی: ۱۹۷۶ اولین نمره‌ی ۱۰ المپیک','gymnastics'],
+['🏊','شنا','تمرین کل بدن با فشار کم روی مفصل‌ها.','کرال سینه، پشت، قورباغه و پروانه. استارت زودتر خطاست.','مایو، عینک، کلاه، تخته','مایکل فلپس: سال‌ها تقریباً هر روز تمرین کرد و ۲۳ طلا گرفت;کیتی لدکی: استقامت فوق‌العاده در مسافت بلند','swimming'],
+['🏃','دو و میدانی','مادر ورزش‌ها: دو، پرش و پرتاب.','استارت زودهنگام در سرعت باعث حذفه.','کفش میخ‌دار، تخته‌ی استارت، دیسک، نیزه','یوسین بولت: با گام‌های بلند ۸ طلای المپیک;احسان حدادی: نقره‌ی دیسک ۲۰۱۲','athletics'],
+['🔱','سه‌گانه','شنا، دوچرخه و دو پشت سر هم؛ استقامت خالص.','المپیک: ۱٫۵ کیلومتر شنا، ۴۰ دوچرخه، ۱۰ دو.','مایو سه‌گانه، دوچرخه، کلاه، کفش','آلیستر برانلی: با تمرین پرحجم دو طلای المپیک','triathlon'],
+['🚴','دوچرخه‌سواری','جاده، پیست و کوهستان.','در تور چندمرحله‌ای کمترین زمان کل برنده‌ست.','دوچرخه، کلاه، لباس، کفش','ادی مرکس: با روحیه‌ی حمله‌ی دائمی ۵ تور دوفرانس برد','cycling'],
+['🧗','سنگ‌نوردی','قدرت انگشت و حل مسئله روی دیواره.','سرعت، بولدرینگ و سرطناب. همیشه با ایمنی و آموزش.','کفش، هارنس، طناب، کیسه‌ی پودر، تشک','یانیا گارنبرت: دو طلای المپیک;آدام اوندرا: بعد از تمرین طولانی اولین مسیر 9c رو صعود کرد','sport climbing'],
+['🟠','کبدی','ترکیب گرگم‌به‌هوا و کشتی، ۷ نفره.','مهاجم با یک نفس حریف‌ها رو لمس می‌کنه و برمی‌گرده.','زمین یا تشک، کفش، زانوبند','تیم‌های مردان و زنان ایران: طلای بازی‌های آسیایی ۲۰۱۸','kabaddi'],
+['🦶','سپک‌تاکرا','والیبال با پا و سر، پر از پشتک.','تیم ۳ نفره؛ حداکثر ۳ لمس، بدون دست.','توپ بافته‌شده، تور، کفش','تیم تایلند: با تمرین از کودکی قدرت اصلی این رشته‌ست','sepak takraw'],
+['🐎','چوگان','ورزش باستانی ایرانی سوار بر اسب.','تیم ۴ نفره توپ رو با چوب به دروازه می‌زنه؛ بازی در چند دوره‌ی کوتاه.','اسب، چوب چوگان، توپ، کلاه','آدولفو کامبیاسو: با سوارکاری استثنایی سال‌ها نفر اول دنیا بود','polo'],
+['🪘','ورزش زورخانه‌ای','ورزش پهلوانی ایران با ضرب مرشد و اخلاق جوانمردی.','حرکت‌ها به ترتیب و با احترام در گود انجام می‌شه.','میل، کباده، سنگ، تخته‌شنا','پوریای ولی: نماد فروتنی و پهلوانی;تختی: پهلوانی رو با قهرمانی جمع کرد','zurkhaneh']];
+function sportPage(s){stop();app.innerHTML=`<div class="sport">${s[0]}</div><h1>${s[1]}</h1><p>${s[2]}</p><div class="info"><b>📜 قوانین اصلی</b><p>${s[3]}</p></div><div class="info"><b>🎒 وسایل</b><p>${s[4]}</p></div><div class="info"><b>🏆 قهرمان‌ها</b>${s[5].split(';').map(x=>'<p>• '+x+'</p>').join('')}</div><a class="go" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(s[6])}">📷 دیدن عکس‌های ${s[1]}</a>`;btn('برگشت به ورزش‌ها',()=>{draw();scrollTo(0,0)});scrollTo(0,0)}
+pages['ورزش‌ها']=function(){html('<h1>رشته‌ی ورزشی رو انتخاب کن</h1><div class="grid"></div>');const g=app.querySelector('.grid');sports.forEach(s=>{const b=document.createElement('button');b.innerHTML=`<b>${s[0]}</b>${s[1]}`;b.onclick=()=>sportPage(s);g.append(b)})};
+pages['چالش امروز']=pages['بیشتر'];delete icons['بیشتر'];icons['ورزش‌ها']='🏅';icons['چالش امروز']='🎯';
+draw();
+</script>
+<style>
+h1{text-shadow:0 3px 8px rgba(139,63,201,.25)}
+@media(prefers-reduced-motion:reduce){main>*{animation:none}}
+.row,.info,.week div,.month div,input,select{border-radius:18px}.row,.info{box-shadow:0 8px 18px rgba(0,0,0,.1)}
+.grid button{background:linear-gradient(160deg,var(--card) 55%,rgba(255,90,120,.25));border-bottom:4px solid var(--acc)}
+button:not(.alt):not(.full):not(.on){background-image:linear-gradient(rgba(255,255,255,.18),transparent)}
+.bottle{position:relative;width:130px;height:220px;margin:18px auto;border:5px solid var(--acc);border-radius:40px 40px 30px 30px;overflow:hidden;background:var(--card);box-shadow:inset 12px 0 18px rgba(255,255,255,.35),0 14px 24px rgba(139,63,201,.3)}
+.bottle i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#6fd3ff,#1d6fe0);transition:height .5s}
+.bottle b{position:absolute;inset:0;display:grid;place-items:center;font-size:2rem;text-shadow:0 0 8px var(--card),0 0 8px var(--card)}
+.bars{display:flex;gap:8px;align-items:flex-end;height:120px;margin:10px 0}.bars div{flex:1;text-align:center;font-size:.8rem}.bars i{display:block;background:linear-gradient(#6fd3ff,#1d6fe0);border-radius:8px}
+</style>
+<script>
+pages['آب']=function(){const key='water'+today(),n=load(key,0),goal=load('goal',8),pct=Math.min(100,Math.round(n/goal*100));
+const set_=v=>{save(key,Math.max(0,v));const y=scrollY;draw();scrollTo(0,y)};
+html(`<h1>💧 آب امروز</h1><div class="bottle"><i style="height:${pct}%"></i><b>${fa(pct)}٪</b></div><p>${fa(n)} از ${fa(goal)} لیوان (حدود ${fa(n*250)} میلی‌لیتر)</p>`);
+btn('🥛 یک لیوان خوردم',()=>{const t=load('times'+today(),[]);t.push(new Date().toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'}));save('times'+today(),t);set_(n+1)});
+btn('یکی کم کن',()=>{const t=load('times'+today(),[]);t.pop();save('times'+today(),t);set_(n-1)},'alt');
+btn('هدف روزانه: '+fa(goal)+' لیوان (تغییر)',()=>{save('goal',goal>=10?6:goal+1);set_(n)},'alt');
+const t=load('times'+today(),[]);if(t.length)html(`<div class="info"><b>🕒 ساعت‌های امروز</b><p>${t.join('، ')}</p></div>`);
+html('<h1>هفته‌ی آب</h1><div class="bars"></div>');const b=app.querySelector('.bars');
+for(let k=6;k>=0;k--){const d=new Date(Date.now()-k*864e5),v=load('water'+d.toDateString(),0);b.insertAdjacentHTML('beforeend',`<div>${fa(v)}<i style="height:${Math.min(v,10)*8}px"></i>${d.toLocaleDateString('fa-IR',{weekday:'narrow'})}</div>`)}
+html('<div class="info"><b>💡 نکته</b><p>قبل، وسط و بعد تمرین کم‌کم آب بخور. تشنگی و رنگ خیلی تیره‌ی ادرار یعنی آب بیشتری لازم داری. زیاده‌روی هم خوب نیست.</p></div>')};
+// آیکون اختصاصی زورخانه: دو میل
+const meel=x=>`<g transform="translate(${x} 0)"><path d="M17 6h6v10c9 8 12 22 8 40H9C5 38 8 24 17 16z" fill="#b9773a" stroke="#5c3514" stroke-width="2"/><circle cx="20" cy="6" r="4" fill="#5c3514"/><path d="M11 32h18M10 44h20" stroke="#8b3fc9" stroke-width="4"/></g>`;
+sports[sports.length-1][0]=`<svg viewBox="0 0 80 62" style="width:1.6em;height:1.25em;background:none;border-radius:0;display:block;margin:auto" aria-hidden="true">${meel(0)}${meel(40)}</svg>`;
+draw();
+</script>
+<style>
+main>*{animation:none}
+*{-webkit-tap-highlight-color:transparent}
+.bottle{width:150px;height:240px;transform:perspective(500px) rotateX(4deg);animation:float 4s ease-in-out infinite;isolation:isolate}
+.bottle i{transition:height 1.6s cubic-bezier(.3,1.5,.5,1);background:linear-gradient(90deg,#0b4fae,#2f9bf0 30%,#8fe0ff 48%,#2388e6 70%,#083c8a)}
+.bottle i::before,.bottle i::after{content:"";position:absolute;left:50%;top:-14px;width:300px;height:300px;margin-left:-150px;border-radius:43%;background:rgba(80,190,255,.55);transform-origin:50% 50%;animation:wave 4s linear infinite;z-index:-1}
+.bottle i::after{border-radius:40%;top:-9px;background:rgba(160,230,255,.45);animation-duration:6.5s;animation-direction:reverse}
+.bottle i.empty::before,.bottle i.empty::after{display:none}
+.bottle::after{content:"";position:absolute;top:14px;bottom:14px;left:16px;width:16px;border-radius:12px;background:linear-gradient(rgba(255,255,255,.75),rgba(255,255,255,.1));z-index:2}
+.bottle b{z-index:3}
+@keyframes wave{to{transform:rotate(360deg)}}
+@keyframes float{50%{transform:perspective(500px) rotateX(4deg) rotateY(14deg) translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){.bottle,.bottle i::before,.bottle i::after{animation:none}}
+</style>
+<script>
+const water=pages['آب'];let lastPct=0;
+pages['آب']=function(){water();const f=app.querySelector('.bottle i'),target=f.style.height;
+f.style.height=lastPct+'%';f.classList.toggle('empty',target==='0%');f.offsetHeight;f.style.height=target;lastPct=parseInt(target)||0};
+draw();
+</script>
+<style>
+body::after{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;background:radial-gradient(circle at 20% 25%,rgba(155,63,208,.28),transparent 30%),radial-gradient(circle at 80% 60%,rgba(255,90,120,.25),transparent 32%),radial-gradient(circle at 40% 85%,rgba(160,110,255,.22),transparent 30%);animation:sky 14s ease-in-out infinite alternate}
+@keyframes sky{to{transform:translate(7%,-6%) rotate(8deg)}}
+main.flipL{animation:flipL .55s cubic-bezier(.2,.9,.3,1.2)}main.flipR{animation:flipR .55s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes flipL{from{transform:perspective(900px) translateX(-45%) rotateY(35deg) scale(.9)}}
+@keyframes flipR{from{transform:perspective(900px) translateX(45%) rotateY(-35deg) scale(.9)}}
+button{transition:transform .15s,box-shadow .15s}button:active{transform:perspective(300px) rotateX(18deg) scale(.94)}
+.hero{position:relative;overflow:hidden;background:linear-gradient(120deg,#8b3fc9,#9b3fd0,#c2365a,#8b3fc9);background-size:300% 100%;animation:flow 8s linear infinite,sway 5s ease-in-out infinite}
+.hero::after{content:"";position:absolute;top:0;bottom:0;width:60px;left:-80px;background:rgba(255,255,255,.25);transform:skewX(-20deg);animation:shine 3.5s infinite}
+@keyframes flow{to{background-position:300% 0}}@keyframes sway{0%,100%{transform:perspective(700px) rotateX(3deg) rotateY(-4deg)}50%{transform:perspective(700px) rotateX(3deg) rotateY(4deg)}}
+@keyframes shine{60%,100%{left:110%}}
+.ico,.pick span,.sport{animation:bob 3s ease-in-out infinite}.grid button:nth-child(even) .ico{animation-delay:-1.5s}
+@keyframes bob{50%{transform:perspective(200px) translateY(-5px) rotateY(22deg)}}
+nav button.on span{display:block;animation:spin .7s}@keyframes spin{from{transform:rotateY(-360deg) scale(1.5)}}
+.grid button,.tile,.row,.info{border:1px solid rgba(213,155,255,.35)}
+.boom{position:fixed;top:-40px;font-size:1.8rem;pointer-events:none;z-index:20;animation:fall 2.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate3d(1,1,1,720deg)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>
+const party=()=>{for(let k=0;k<28;k++){const e=document.createElement('span');e.className='boom';e.textContent=['🎉','⭐','💪','🏆','✨'][k%5];e.style.left=Math.random()*95+'%';e.style.animationDelay=Math.random()*.8+'s';document.body.append(e);setTimeout(()=>e.remove(),3600)}};
+let lastTab=tab,wins=load('won',[]).length;
+const prevDraw=draw,order=()=>Object.keys(icons);
+draw=function(){const from=order().indexOf(lastTab),to=order().indexOf(tab),m=document.getElementById('app');m.className='';prevDraw();
+if(from!==to){m.offsetWidth;m.className=to>from?'flipL':'flipR'}lastTab=tab;
+const w=load('won',[]).length;if(w>wins)party();wins=w};
+home=draw;
+const lastNext=next;next=function(){lastNext();if(i>=list.length)party()};
+draw();
+</script>
+<style>
+/* روان‌سازی: افکت‌های سنگین خاموش */
+body::after{animation:none;inset:0}
+main.flipL,main.flipR{animation:slide .18s ease-out}
+@keyframes slide{from{transform:translate3d(0,10px,0)}}
+.hero{animation:none;background-size:100% 100%;transform:none}.hero::after{display:none}
+.ico,.pick span,.sport,nav button span,nav button.on span{animation:none;filter:none;text-shadow:none}
+h1{text-shadow:none}
+.grid button,.hero,.tile,.week div,.row,.info,.ico{box-shadow:0 3px 8px rgba(0,0,0,.14)}
+button{transition:transform .1s}button:active{transform:scale(.96)}
+nav button.on{transform:translateY(-3px)}
+</style>
+<script>
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+}
+</script>
+</body></html>
